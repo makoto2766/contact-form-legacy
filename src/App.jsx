@@ -1,153 +1,107 @@
 import { useState } from 'react';
 import './App.css';
+import ContactForm from './components/ContactForm';
+import ConfirmScreen from './components/ConfirmScreen';
+import CompleteScreen from './components/CompleteScreen';
+import { validateContact, isValid } from './utils/validation';
+import { submitContact } from './api/submitContact';
 
+/**
+ * 入力値の初期状態。起動時と「新しいお問い合わせ」でのリセット時に使う。
+ * @type {import('./utils/validation').ContactInput}
+ */
+const INITIAL_VALUES = { name: '', email: '', message: '' };
+
+/**
+ * お問い合わせフォームのルートコンポーネント。
+ *
+ * 入力値・バリデーションエラー・表示中の画面を状態として持ち、
+ * 次の3画面を切り替える。ルーターは使わず、2つのフラグで判定する。
+ *
+ * | 画面     | 条件                  | コンポーネント     |
+ * |----------|-----------------------|--------------------|
+ * | 入力画面 | 下の2つ以外（初期）   | {@link ContactForm}    |
+ * | 確認画面 | `isConfirm` が true   | {@link ConfirmScreen}  |
+ * | 完了画面 | `isSubmitted` が true | {@link CompleteScreen} |
+ *
+ * `isSubmitted` は `isConfirm` より優先して判定する。
+ *
+ * @returns {JSX.Element} 表示中の画面
+ */
 function App() {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
+  /** 入力値。入力画面と確認画面で共有し、「戻る」で入力画面に戻っても残す */
+  const [values, setValues] = useState(INITIAL_VALUES);
+  /** バリデーションエラー。キーはフィールド名、値はエラーメッセージ。「確認画面へ」を押したときに更新する */
   const [errors, setErrors] = useState({});
+  /** 確認画面を表示しているか */
   const [isConfirm, setIsConfirm] = useState(false);
+  /** 送信が完了し、完了画面を表示しているか */
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const validate = () => {
-    let newErrors = {};
-
-    // 名前のバリデーション
-    if (!name) {
-      newErrors.name = '名前を入力してください';
-    } else if (name.length < 2) {
-      newErrors.name = '名前は2文字以上で入力してください';
-    } else if (name.length > 50) {
-      newErrors.name = '名前は50文字以内で入力してください';
-    }
-
-    // メールのバリデーション
-    if (!email) {
-      newErrors.email = 'メールアドレスを入力してください';
-    } else if (email.indexOf('@') === -1) {
-      newErrors.email = '正しいメールアドレスを入力してください';
-    } else if (email.indexOf('.') === -1) {
-      newErrors.email = '正しいメールアドレスを入力してください';
-    }
-
-    // メッセージのバリデーション
-    if (!message) {
-      newErrors.message = 'お問い合わせ内容を入力してください';
-    } else if (message.length < 10) {
-      newErrors.message = 'お問い合わせ内容は10文字以上で入力してください';
-    } else if (message.length > 1000) {
-      newErrors.message = 'お問い合わせ内容は1000文字以内で入力してください';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+  /**
+   * 1つのフィールドの入力値を更新する。他のフィールドの値は変えない。
+   * @param {keyof import('./utils/validation').ContactInput} field - 更新するフィールド名
+   * @param {string} value - 新しい入力値
+   */
+  const handleChange = (field, value) => {
+    setValues((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleConfirm = (e) => {
-    e.preventDefault();
-    if (validate()) {
+  /**
+   * 入力値を検証し、問題がなければ確認画面へ進む。
+   * エラーがあれば入力画面に残り、エラーメッセージを表示する。
+   * 検証のたびにエラーを上書きするので、直したフィールドのエラーは消える。
+   */
+  const handleConfirm = () => {
+    const newErrors = validateContact(values);
+    setErrors(newErrors);
+    if (isValid(newErrors)) {
       setIsConfirm(true);
     }
   };
 
+  /**
+   * 確認画面から入力画面に戻る。入力値はそのまま残す。
+   */
   const handleBack = () => {
     setIsConfirm(false);
   };
 
+  /**
+   * 入力値を送信し、完了画面へ進む。
+   * 送信処理は {@link submitContact} に任せる（現在はモック）。
+   */
   const handleSubmit = () => {
-    // 送信処理（モック）
-    console.log('送信データ:', { name, email, message });
+    submitContact(values);
     setIsSubmitted(true);
   };
 
-  // 送信完了画面
+  /**
+   * すべての状態を初期化し、空の入力画面に戻る。
+   * 完了画面の「新しいお問い合わせ」から呼ばれる。
+   */
+  const handleReset = () => {
+    setValues(INITIAL_VALUES);
+    setErrors({});
+    setIsConfirm(false);
+    setIsSubmitted(false);
+  };
+
   if (isSubmitted) {
-    return (
-      <div className="container">
-        <h1>送信完了</h1>
-        <p>お問い合わせありがとうございます。</p>
-        <p>内容を確認の上、担当者よりご連絡いたします。</p>
-        <button className="confirm-button" style={{ marginTop: '20px' }} onClick={() => {
-          setName('');
-          setEmail('');
-          setMessage('');
-          setErrors({});
-          setIsConfirm(false);
-          setIsSubmitted(false);
-        }}>新しいお問い合わせ</button>
-      </div>
-    );
+    return <CompleteScreen onReset={handleReset} />;
   }
 
-  // 確認画面
   if (isConfirm) {
-    return (
-      <div className="container">
-        <h1>入力内容の確認</h1>
-        <div className="confirm-item">
-          <label>お名前</label>
-          <p>{name}</p>
-        </div>
-        <div className="confirm-item">
-          <label>メールアドレス</label>
-          <p>{email}</p>
-        </div>
-        <div className="confirm-item">
-          <label>お問い合わせ内容</label>
-          <p>{message}</p>
-        </div>
-        <div className="button-group">
-          <button type="button" onClick={handleBack} className="back-button">戻る</button>
-          <button type="button" onClick={handleSubmit} className="submit-button">送信する</button>
-        </div>
-      </div>
-    );
+    return <ConfirmScreen values={values} onBack={handleBack} onSubmit={handleSubmit} />;
   }
 
-  // 入力画面
   return (
-    <div className="container">
-      <h1>お問い合わせフォーム</h1>
-      <form onSubmit={handleConfirm}>
-        <div className="form-group">
-          <label htmlFor="name">お名前 <span className="required">*</span></label>
-          <input
-            type="text"
-            id="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="山田 太郎"
-          />
-          {errors.name && <span className="error">{errors.name}</span>}
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="email">メールアドレス <span className="required">*</span></label>
-          <input
-            type="text"
-            id="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="example@example.com"
-          />
-          {errors.email && <span className="error">{errors.email}</span>}
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="message">お問い合わせ内容 <span className="required">*</span></label>
-          <textarea
-            id="message"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            rows="5"
-            placeholder="お問い合わせ内容を入力してください"
-          />
-          {errors.message && <span className="error">{errors.message}</span>}
-        </div>
-
-        <button type="submit" className="confirm-button">確認画面へ</button>
-      </form>
-    </div>
+    <ContactForm
+      values={values}
+      errors={errors}
+      onChange={handleChange}
+      onSubmit={handleConfirm}
+    />
   );
 }
 
