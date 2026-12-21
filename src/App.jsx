@@ -1,51 +1,32 @@
 import { useState } from 'react';
 import './App.css';
+import ContactForm from './components/ContactForm';
+import ConfirmScreen from './components/ConfirmScreen';
+import CompleteScreen from './components/CompleteScreen';
+import { validateContact, isValid } from './utils/validation';
+import { submitContact } from './api/submitContact';
 
+/** 入力値の初期状態 */
+const INITIAL_VALUES = { name: '', email: '', message: '' };
+
+/**
+ * お問い合わせフォーム。
+ * 入力画面 → 確認画面 → 完了画面 の遷移と、入力値・エラーの状態を管理する。
+ */
 function App() {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
+  const [values, setValues] = useState(INITIAL_VALUES);
   const [errors, setErrors] = useState({});
   const [isConfirm, setIsConfirm] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const validate = () => {
-    let newErrors = {};
-
-    // 名前のバリデーション
-    if (!name) {
-      newErrors.name = '名前を入力してください';
-    } else if (name.length < 2) {
-      newErrors.name = '名前は2文字以上で入力してください';
-    } else if (name.length > 50) {
-      newErrors.name = '名前は50文字以内で入力してください';
-    }
-
-    // メールのバリデーション
-    if (!email) {
-      newErrors.email = 'メールアドレスを入力してください';
-    } else if (email.indexOf('@') === -1) {
-      newErrors.email = '正しいメールアドレスを入力してください';
-    } else if (email.indexOf('.') === -1) {
-      newErrors.email = '正しいメールアドレスを入力してください';
-    }
-
-    // メッセージのバリデーション
-    if (!message) {
-      newErrors.message = 'お問い合わせ内容を入力してください';
-    } else if (message.length < 10) {
-      newErrors.message = 'お問い合わせ内容は10文字以上で入力してください';
-    } else if (message.length > 1000) {
-      newErrors.message = 'お問い合わせ内容は1000文字以内で入力してください';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+  const handleChange = (field, value) => {
+    setValues((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleConfirm = (e) => {
-    e.preventDefault();
-    if (validate()) {
+  const handleConfirm = () => {
+    const newErrors = validateContact(values);
+    setErrors(newErrors);
+    if (isValid(newErrors)) {
       setIsConfirm(true);
     }
   };
@@ -55,99 +36,32 @@ function App() {
   };
 
   const handleSubmit = () => {
-    // 送信処理（モック）
-    console.log('送信データ:', { name, email, message });
+    submitContact(values);
     setIsSubmitted(true);
   };
 
-  // 送信完了画面
+  const handleReset = () => {
+    setValues(INITIAL_VALUES);
+    setErrors({});
+    setIsConfirm(false);
+    setIsSubmitted(false);
+  };
+
   if (isSubmitted) {
-    return (
-      <div className="container">
-        <h1>送信完了</h1>
-        <p>お問い合わせありがとうございます。</p>
-        <p>内容を確認の上、担当者よりご連絡いたします。</p>
-        <button className="confirm-button" style={{ marginTop: '20px' }} onClick={() => {
-          setName('');
-          setEmail('');
-          setMessage('');
-          setErrors({});
-          setIsConfirm(false);
-          setIsSubmitted(false);
-        }}>新しいお問い合わせ</button>
-      </div>
-    );
+    return <CompleteScreen onReset={handleReset} />;
   }
 
-  // 確認画面
   if (isConfirm) {
-    return (
-      <div className="container">
-        <h1>入力内容の確認</h1>
-        <div className="confirm-item">
-          <label>お名前</label>
-          <p>{name}</p>
-        </div>
-        <div className="confirm-item">
-          <label>メールアドレス</label>
-          <p>{email}</p>
-        </div>
-        <div className="confirm-item">
-          <label>お問い合わせ内容</label>
-          <p>{message}</p>
-        </div>
-        <div className="button-group">
-          <button type="button" onClick={handleBack} className="back-button">戻る</button>
-          <button type="button" onClick={handleSubmit} className="submit-button">送信する</button>
-        </div>
-      </div>
-    );
+    return <ConfirmScreen values={values} onBack={handleBack} onSubmit={handleSubmit} />;
   }
 
-  // 入力画面
   return (
-    <div className="container">
-      <h1>お問い合わせフォーム</h1>
-      <form onSubmit={handleConfirm}>
-        <div className="form-group">
-          <label htmlFor="name">お名前 <span className="required">*</span></label>
-          <input
-            type="text"
-            id="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="山田 太郎"
-          />
-          {errors.name && <span className="error">{errors.name}</span>}
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="email">メールアドレス <span className="required">*</span></label>
-          <input
-            type="text"
-            id="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="example@example.com"
-          />
-          {errors.email && <span className="error">{errors.email}</span>}
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="message">お問い合わせ内容 <span className="required">*</span></label>
-          <textarea
-            id="message"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            rows="5"
-            placeholder="お問い合わせ内容を入力してください"
-          />
-          {errors.message && <span className="error">{errors.message}</span>}
-        </div>
-
-        <button type="submit" className="confirm-button">確認画面へ</button>
-      </form>
-    </div>
+    <ContactForm
+      values={values}
+      errors={errors}
+      onChange={handleChange}
+      onSubmit={handleConfirm}
+    />
   );
 }
 
